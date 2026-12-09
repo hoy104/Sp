@@ -1,0 +1,187 @@
+
+-- ==========================================
+-- BOOK SP 데이터베이스
+-- 2026-12-09 예스24 자료 확인 기준
+-- ==========================================
+
+create extension if not exists pgcrypto;
+
+-- 상품 테이블
+create table if not exists public.products (
+    id uuid primary key default gen_random_uuid(),
+    category text not null,
+    name text not null,
+    author text not null default '',
+    price integer not null check (price >= 0),
+    description text not null default '',
+    image_url text,
+    is_available boolean not null default true,
+    rank integer not null default 999,
+    source_url text,
+    price_checked_at date,
+    created_at timestamptz not null default now(),
+    unique(category, name)
+);
+
+-- 기존 테이블에도 필요한 컬럼 추가
+alter table public.products
+add column if not exists author text not null default '';
+
+alter table public.products
+add column if not exists rank integer not null default 999;
+
+alter table public.products
+add column if not exists source_url text;
+
+alter table public.products
+add column if not exists price_checked_at date;
+
+alter table public.products
+add column if not exists image_url text;
+
+alter table public.products
+add column if not exists is_available boolean not null default true;
+
+-- 주문 테이블
+create table if not exists public.orders (
+    id uuid primary key default gen_random_uuid(),
+    customer_name text not null,
+    contact text not null,
+    items jsonb not null,
+    total_price integer not null check (total_price >= 0),
+    ordered_at timestamptz not null default now()
+);
+
+-- RLS 활성화
+alter table public.products enable row level security;
+alter table public.orders enable row level security;
+
+-- 상품 정책
+drop policy if exists "products_public_select"
+on public.products;
+
+create policy "products_public_select"
+on public.products
+for select
+to anon, authenticated
+using (true);
+
+-- 주문 정책
+drop policy if exists "orders_public_insert"
+on public.orders;
+
+create policy "orders_public_insert"
+on public.orders
+for insert
+to anon, authenticated
+with check (
+    char_length(customer_name) between 1 and 50
+    and char_length(contact) between 1 and 30
+    and jsonb_typeof(items) = 'array'
+    and jsonb_array_length(items) > 0
+);
+
+-- 필요한 권한만 부여
+grant select on public.products to anon, authenticated;
+grant insert on public.orders to anon, authenticated;
+
+-- ==========================================
+-- 확인된 예시 상품 6권
+-- 이미지 주소는 확인 전이므로 NULL
+-- ==========================================
+
+insert into public.products
+(category, name, author, price, description,
+ image_url, is_available, rank, source_url, price_checked_at)
+values
+
+(
+ '소설',
+ '싯다르타',
+ '헤르만 헤세',
+ 7200,
+ '삶과 자아를 찾아가는 헤르만 헤세의 대표적인 문학 작품.',
+ null,
+ true,
+ 1,
+ 'https://www.yes24.com/Product/Category/RealTimeBestSeller?categoryNumber=001001046',
+ '2026-12-09'
+),
+
+(
+ '소설',
+ '가호',
+ '무라카미 하루키',
+ 16650,
+ '무라카미 하루키의 2026년 신작 소설.',
+ null,
+ true,
+ 2,
+ 'https://www.yes24.com/Product/Category/RealTimeBestSeller?categoryNumber=001001046',
+ '2026-12-09'
+),
+
+(
+ '소설',
+ '모순',
+ '양귀자',
+ 11700,
+ '양귀자의 장편소설. 삶의 모순과 인간관계를 그린 작품.',
+ null,
+ true,
+ 3,
+ 'https://www.yes24.com/Product/Category/RealTimeBestSeller?categoryNumber=001001046',
+ '2026-12-09'
+),
+
+(
+ '인문',
+ '옥스브리지의 철학 수업',
+ '고요엘',
+ 25200,
+ '정답이 없는 문제 앞에서 무너지지 않는 법을 다룬 철학 교양서.',
+ null,
+ true,
+ 1,
+ 'https://www.yes24.com/Product/Category/RealTimeBestSeller?CategoryNumber=001001019',
+ '2026-12-09'
+),
+
+(
+ '과학',
+ '하루 15분 뇌를 깨우는 수학 2',
+ '임혁진',
+ 17100,
+ '수학 퀴즈로 사고력과 문제 해결 능력을 기르는 책.',
+ null,
+ true,
+ 1,
+ 'https://www.yes24.com/Product/Category/RealTimeBestSeller?categoryNumber=001001002',
+ '2026-12-09'
+),
+
+(
+ '과학',
+ '서늘한 대화',
+ '정재승',
+ 19800,
+ '인공지능 시대 인간에게 남겨진 질문을 다루는 과학 교양서.',
+ null,
+ true,
+ 2,
+ 'https://www.yes24.com/Product/Category/RealTimeBestSeller?categoryNumber=001001002',
+ '2026-12-09'
+)
+
+on conflict (category, name)
+do update set
+    author = excluded.author,
+    price = excluded.price,
+    description = excluded.description,
+    rank = excluded.rank,
+    source_url = excluded.source_url,
+    price_checked_at = excluded.price_checked_at,
+    image_url = excluded.image_url,
+    is_available = excluded.is_available;
+
+-- 끝
