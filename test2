@@ -1,0 +1,87 @@
+import time
+import yfinance as yf
+from datetime import datetime
+
+
+def get_current_price(ticker: str) -> float | None:
+    """티커의 현재가(최근 체결가)를 가져온다. 실패하면 None 반환."""
+    try:
+        stock = yf.Ticker(ticker)
+        # fast_info가 가장 빠르고 최신에 가까움
+        price = stock.fast_info.get("last_price")
+        if price is None or price != price:  # None 또는 NaN
+            hist = stock.history(period="1d", interval="1m")
+            if hist.empty:
+                return None
+            price = float(hist["Close"].iloc[-1])
+        return float(price)
+    except Exception as e:
+        print(f"[오류] {ticker} 시세 조회 실패: {e}")
+        return None
+
+
+def calc_pnl(buy_price: float, current_price: float, quantity: int):
+    """수익률(%)과 손익 금액을 계산한다."""
+    rate = (current_price - buy_price) / buy_price * 100
+    amount = (current_price - buy_price) * quantity
+    return rate, amount
+
+
+def input_stock(n: int) -> dict:
+    """종목 정보를 사용자에게 입력받는다."""
+    print(f"\n--- {n}번째 종목 입력 ---")
+    ticker = input("티커 (예: 005930.KS, AAPL): ").strip().upper()
+    buy_price = float(input("매수 단가: ").replace(",", ""))
+    qty_raw = input("보유 수량 (없으면 Enter → 1주): ").strip()
+    quantity = int(qty_raw) if qty_raw else 1
+    return {"ticker": ticker, "buy_price": buy_price, "quantity": quantity}
+
+
+def show_table(stocks: list[dict]):
+    """두 종목의 현재 상태를 표로 출력한다."""
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print(f"\n조회 시각: {now}")
+    print("=" * 78)
+    print(f"{'티커':<12}{'매수가':>12}{'현재가':>12}{'수량':>7}{'수익률':>10}{'손익금액':>15}")
+    print("-" * 78)
+
+    for s in stocks:
+        cur = get_current_price(s["ticker"])
+        if cur is None:
+            print(f"{s['ticker']:<12}{'조회 실패':>50}")
+            continue
+        rate, amount = calc_pnl(s["buy_price"], cur, s["quantity"])
+        mark = "▲" if rate > 0 else ("▼" if rate < 0 else "―")
+        print(
+            f"{s['ticker']:<12}"
+            f"{s['buy_price']:>12,.2f}"
+            f"{cur:>12,.2f}"
+            f"{s['quantity']:>7,}"
+            f"{mark}{rate:>+8.2f}%"
+            f"{amount:>+15,.0f}"
+        )
+    print("=" * 78)
+
+
+def main():
+    print("===== 실시간 주가 수익률 비교 프로그램 =====")
+    stocks = [input_stock(1), input_stock(2)]
+
+    auto = input("\n자동 갱신 간격(초) 입력, 한 번만 보려면 Enter: ").strip()
+
+    if not auto:
+        show_table(stocks)
+        return
+
+    interval = max(5, int(auto))  # 너무 잦은 요청 방지 (최소 5초)
+    print(f"{interval}초마다 갱신합니다. 종료하려면 Ctrl + C")
+    try:
+        while True:
+            show_table(stocks)
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\n프로그램을 종료합니다.")
+
+
+if __name__ == "__main__":
+    main()
